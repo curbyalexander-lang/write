@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { wordText } from './word.js';
 
 const saved = (page) => page.evaluate(() => JSON.parse(localStorage.getItem('focused-writing')));
 const START = new Date('2026-03-10T09:00:00-05:00');
@@ -86,10 +87,10 @@ test('documents can be added, switched, trashed and restored', async ({ page }) 
   await page.getByRole('button', { name: /^First/ }).click();
   await expect(page.locator('#body')).toHaveValue('alpha');
   await page.getByRole('button', { name: 'Documents' }).click();
-  await page.getByRole('button', { name: 'Delete First' }).click();
+  await page.getByRole('button', { name: 'Options for First' }).click();
+  await page.getByRole('button', { name: 'Delete', exact: true }).click();
   await expect(page.locator('#body')).toHaveValue('beta');
   await page.getByRole('button', { name: 'Undo' }).click();
-  await page.getByRole('button', { name: 'Documents' }).click();
   await page.getByRole('button', { name: /^First/ }).click();
   await expect(page.locator('#body')).toHaveValue('alpha');
 });
@@ -139,4 +140,52 @@ test('shows progress over time', async ({ page }, info) => {
   await page.setViewportSize({ width: 1280, height: 720 });
   await page.screenshot({ path: info.outputPath('documents.png') });
   expect(errors).toEqual([]);
+});
+
+test('projects hold documents in order and export as one file', async ({ page }, info) => {
+  await open(page);
+  const openDrawer = () => page.getByRole('button', { name: 'Documents' }).click();
+  await page.locator('#title').fill('Loose note');
+  await page.locator('#body').pressSequentially('unrelated');
+  await page.clock.runFor(3000);
+
+  await openDrawer();
+  await page.getByRole('button', { name: 'New project' }).click();
+  await page.getByLabel('Name').fill('Thesis');
+  await page.getByRole('button', { name: 'Save' }).click();
+  for (const [title, text] of [['Methods', 'We measured.\n\nTwice & <carefully>.'], ['Introduction', 'It begins.']]) {
+    if (!(await page.locator('#documents').isVisible())) await openDrawer();
+    await page.getByRole('button', { name: 'Add document to Thesis' }).click();
+    await expect(page.locator('#project-name')).toHaveText('Thesis');
+    await page.locator('#title').fill(title);
+    await page.locator('#body').fill(text);
+    await page.clock.runFor(3000);
+  }
+
+  await openDrawer();
+  const titles = page.locator('.project .open span');
+  await expect(titles).toHaveText(['Methods', 'Introduction']);
+  await page.getByRole('button', { name: 'Options for Introduction' }).click();
+  await page.getByRole('button', { name: 'Move up' }).click();
+  await expect(titles).toHaveText(['Introduction', 'Methods']);
+  await page.screenshot({ path: info.outputPath('projects.png') });
+
+  // Words typed a moment ago, not saved yet, still reach the file.
+  await page.locator('#body').fill('It begins again.');
+  const download = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Export Thesis to Word' }).click();
+  expect((await download).suggestedFilename()).toBe('Thesis.docx');
+  await (await download).saveAs(info.outputPath('Thesis.docx'));
+  expect(await wordText(await download)).toEqual([
+    'Thesis', 'Introduction', 'It begins again.', 'Methods', 'We measured.', '', 'Twice &amp; &lt;carefully&gt;.',
+  ]);
+
+  // Moving a document in, then deleting the project, keeps every document.
+  await page.getByRole('button', { name: 'Options for Loose note' }).click();
+  await page.getByLabel('Project for Loose note').selectOption({ label: 'Thesis' });
+  await expect(titles).toHaveText(['Introduction', 'Methods', 'Loose note']);
+  await page.getByRole('button', { name: 'Delete project Thesis' }).click();
+  await page.getByRole('button', { name: 'Delete project, keep documents?' }).click();
+  await expect(page.locator('.project')).toHaveCount(0);
+  await expect(page.locator('#document-list li')).toHaveCount(3);
 });

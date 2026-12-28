@@ -35,13 +35,18 @@
           <h2>Documents</h2>
           <button id="close-documents">Close</button>
         </div>
-        <button id="new-document" class="primary">New document</button>
+        <div class="new">
+          <button id="new-document" class="primary">New document</button>
+          <button id="new-project">New project</button>
+        </div>
+        <div id="project-list"></div>
+        <h3 id="loose-heading">Not in a project</h3>
         <ul id="document-list"></ul>
         <details id="trash" hidden>
           <summary>Trash</summary>
           <ul id="trash-list"></ul>
         </details>
-        <button id="download">Download this document</button>
+        <button id="export-document">Export the open document to Word</button>
         <label class="field">
           Pause the clock when I stop typing for
           <select id="idle-limit">
@@ -67,6 +72,7 @@
         </div>
 
         <div class="page">
+          <p id="project-name" class="project-name"></p>
           <input id="title" class="title" placeholder="Untitled" aria-label="Title" maxlength="200" autocomplete="off" />
           <textarea id="body" placeholder="Start writing. The clock starts with your first key." aria-label="Your writing" spellcheck="true" disabled></textarea>
         </div>
@@ -110,6 +116,14 @@
         </details>
       </main>
     </div>
+
+    <dialog id="project-dialog" aria-labelledby="project-dialog-title">
+      <form method="dialog">
+        <h2 id="project-dialog-title"></h2>
+        <label class="field">Name <input id="project-dialog-name" required maxlength="100" autocomplete="off" /></label>
+        <p class="actions"><button type="button" class="cancel">Cancel</button><button class="primary" value="save">Save</button></p>
+      </form>
+    </dialog>
     <div id="tooltip" class="tooltip" hidden></div>
   </body>
 </html>

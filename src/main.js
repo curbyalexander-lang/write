@@ -1,9 +1,12 @@
 import '@fontsource-variable/instrument-sans';
 import '@fontsource-variable/literata';
 import './style.css';
+import { button, createDrawer } from './drawer.js';
 import { firebaseConfig } from './firebase-config.js';
 import { dayKey, emptyDay, goalsMet } from './lib/days.js';
 import { FocusClock } from './lib/focus-clock.js';
+import { fileName, toWord } from './lib/export.js';
+import { nameOf, reorder } from './lib/projects.js';
 import { TypedWordCounter, countWords } from './lib/words.js';
 import { renderProgress } from './progress.js';
 import { createLocalStore } from './store/local.js';
@@ -26,6 +29,7 @@ let days = {};
 let daysLoaded = false;
 let settings = {};
 let documents = [];
+let projects = [];
 
 const clock = new FocusClock({ idleLimit: DEFAULTS.idleMinutes * 60_000 });
 const typed = new TypedWordCounter();
@@ -34,7 +38,7 @@ let unsaved = { ms: 0, words: 0, longest: 0 };
 
 // The open document.
 const LAST_OPEN = 'focused-writing-last-open';
-let current = null; // { id, isNew }
+let current = null; // { id, isNew, projectId }; projectId places a document that is not saved yet
 let previousText = '';
 let dirty = false;
 let knownRevisions = new Set();
@@ -89,7 +93,14 @@ function saveDocument() {
   current.isNew = false;
   localStorage.setItem(LAST_OPEN, id);
   track(
-    store.saveDocument(id, { title: title.value.trim(), body: body.value, words: countWords(body.value), rev, isNew }),
+    store.saveDocument(id, {
+      title: title.value.trim(),
+      body: body.value,
+      words: countWords(body.value),
+      rev,
+      isNew,
+      fields: { projectId: current.projectId, position: Date.now() },
+    }),
   ).catch(() => {
     if (current?.id === id) {
       dirty = true;
@@ -278,12 +289,12 @@ function fillEditor(text) {
   showDocumentWords();
 }
 
-function openDocument(id) {
+function openDocument(id, projectId = null) {
   saveDocument();
   stopWatchingText();
   const meta = documents.find((item) => item.id === id);
   const isNew = !meta;
-  current = { id, isNew };
+  current = { id, isNew, projectId };
   dirty = false;
   saveError = '';
   knownRevisions = new Set();
@@ -325,13 +336,14 @@ function keepOtherVersion(text) {
       words: countWords(text.body),
       rev: crypto.randomUUID(),
       isNew: true,
+      fields: { projectId: currentProject()?.id ?? null, position: Date.now() },
     }),
   ).catch(() => {});
   notify(`This document was also edited somewhere else. That version is kept as “${name}”.`);
 }
 
-function newDocument() {
-  openDocument(crypto.randomUUID());
+function newDocument(projectId = null) {
+  openDocument(crypto.randomUUID(), projectId);
   closeDocuments();
   showView('write');
   title.focus();
@@ -339,68 +351,39 @@ function newDocument() {
 
 /* ---------- Documents ---------- */
 
-const whenEdited = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+const change = (promise) => track(promise).catch(() => {});
 
-function button(text, onClick, className = '') {
-  const node = document.createElement('button');
-  node.type = 'button';
-  node.className = className;
-  node.textContent = text;
-  node.addEventListener('click', onClick);
-  return node;
+function currentProject() {
+  const item = documents.find((other) => other.id === current?.id);
+  const id = item ? item.projectId : current?.projectId;
+  return projects.find((project) => project.id === id);
 }
 
-const nameOf = (item) => item.title || 'Untitled';
+const drawer = createDrawer({
+  open(id) {
+    if (id !== current?.id) openDocument(id);
+    closeDocuments();
+    showView('write');
+    body.focus();
+  },
+  create: newDocument,
+  move: (item, projectId) => change(store.updateDocuments({ [item.id]: { projectId, position: Date.now() } })),
+  reorder(siblings, id, by) {
+    const positions = reorder(siblings, id, by);
+    if (!positions) return;
+    change(store.updateDocuments(Object.fromEntries(Object.entries(positions).map(([key, position]) => [key, { position }]))));
+  },
+  trash: moveToTrash,
+  restore: (item) => change(store.updateDocuments({ [item.id]: { trashed: false } })),
+  deleteForever: (item) => change(store.deleteDocument(item.id)),
+  renameProject: (project) => askForProject('Rename project', project),
+  deleteProject: (project) => change(store.deleteProject(project.id)),
+  exportProject: (project) => exportToWord(project.name, project.documents, project.name),
+});
 
 function showDocuments() {
-  const sorted = [...documents].sort((a, b) => b.updatedAt - a.updatedAt);
-  $('document-list').replaceChildren(
-    ...sorted.filter((item) => !item.trashed).map((item) => {
-      const row = document.createElement('li');
-      const open = button('', () => {
-        if (item.id !== current?.id) openDocument(item.id);
-        closeDocuments();
-        showView('write');
-        body.focus();
-      }, 'open');
-      const name = document.createElement('span');
-      name.textContent = nameOf(item);
-      const detail = document.createElement('small');
-      detail.textContent = `${whenEdited.format(item.updatedAt)}, ${(item.words ?? 0).toLocaleString()} words`;
-      open.append(name, detail);
-      if (item.id === current?.id) open.setAttribute('aria-current', 'true');
-      const remove = button('Delete', () => moveToTrash(item));
-      remove.setAttribute('aria-label', `Delete ${nameOf(item)}`);
-      row.append(open, remove);
-      return row;
-    }),
-  );
-
-  const trashed = sorted.filter((item) => item.trashed);
-  $('trash').hidden = trashed.length === 0;
-  $('trash-list').replaceChildren(
-    ...trashed.map((item) => {
-      const row = document.createElement('li');
-      const name = document.createElement('div');
-      name.className = 'open';
-      const text = document.createElement('span');
-      text.textContent = nameOf(item);
-      name.append(text);
-      row.append(
-        name,
-        button('Restore', () => track(store.setTrashed(item.id, false)).catch(() => {})),
-        button('Delete forever', (event) => {
-          // A second press confirms, because this cannot be undone.
-          if (event.target.dataset.sure) track(store.deleteDocument(item.id)).catch(() => {});
-          else {
-            event.target.dataset.sure = 'yes';
-            event.target.textContent = 'Really delete?';
-          }
-        }),
-      );
-      return row;
-    }),
-  );
+  drawer.show({ documents, projects, currentId: current?.id });
+  setText($('project-name'), currentProject()?.name ?? '');
 }
 
 function moveToTrash(item) {
@@ -411,11 +394,34 @@ function moveToTrash(item) {
       .sort((a, b) => b.updatedAt - a.updatedAt)[0];
     openDocument(next?.id ?? crypto.randomUUID());
   }
-  track(store.setTrashed(item.id, true)).catch(() => {});
-  notify(`“${nameOf(item)}” moved to Trash.`, 'Undo', () => track(store.setTrashed(item.id, false)).catch(() => {}));
+  change(store.updateDocuments({ [item.id]: { trashed: true } }));
+  notify(`“${nameOf(item)}” moved to Trash.`, 'Undo', () => change(store.updateDocuments({ [item.id]: { trashed: false } })));
 }
 
+for (const dialog of document.querySelectorAll('dialog')) {
+  dialog.querySelector('.cancel').addEventListener('click', () => dialog.close());
+}
+
+let editedProject = null;
+function askForProject(heading, project) {
+  editedProject = project;
+  $('project-dialog-title').textContent = heading;
+  $('project-dialog-name').value = project?.name ?? '';
+  $('project-dialog').showModal();
+  $('project-dialog-name').select();
+}
+$('project-dialog').querySelector('form').addEventListener('submit', (event) => {
+  const name = $('project-dialog-name').value.trim();
+  if (!name) {
+    event.preventDefault();
+    return;
+  }
+  change(store.saveProject(editedProject?.id ?? crypto.randomUUID(), { name, ...(editedProject ? {} : { createdAt: Date.now() }) }));
+});
+$('new-project').addEventListener('click', () => askForProject('New project', null));
+
 function openDocuments() {
+  drawer.reset();
   $('documents').hidden = false;
   $('open-documents').setAttribute('aria-expanded', 'true');
   $('new-document').focus();
@@ -430,24 +436,44 @@ $('close-documents').addEventListener('click', () => {
   closeDocuments();
   $('open-documents').focus();
 });
-$('new-document').addEventListener('click', newDocument);
+$('new-document').addEventListener('click', () => newDocument());
 window.addEventListener('keydown', (event) => {
-  if (event.key === 'Escape' && !$('documents').hidden) {
+  if (event.key === 'Escape' && !document.querySelector('dialog[open]') && !$('documents').hidden) {
     closeDocuments();
     $('open-documents').focus();
   }
 });
 document.addEventListener('pointerdown', (event) => {
-  if (!event.target.closest('#documents, #open-documents')) closeDocuments();
+  if (!event.target.closest('#documents, #open-documents, #notice, dialog')) closeDocuments();
 });
 
-$('download').addEventListener('click', () => {
-  const name = title.value.trim() || 'Untitled';
-  const link = document.createElement('a');
-  link.href = URL.createObjectURL(new Blob([`${name}\n\n${body.value}\n`], { type: 'text/plain' }));
-  link.download = `${name.replace(/[\\/:*?"<>|]/g, '-')}.txt`;
-  link.click();
-  URL.revokeObjectURL(link.href);
+/* ---------- Exporting ---------- */
+
+// The open document comes from the editor, so the file has the latest words.
+async function partOf(item) {
+  if (item.id === current?.id && !body.disabled) return { title: title.value.trim() || 'Untitled', body: body.value };
+  const text = await store.readText(item.id);
+  if (!text) throw new Error(`No text for document ${item.id}`);
+  return { title: nameOf(item), body: text.body };
+}
+
+// heading: a title for the whole file, or null when it holds a single document.
+async function exportToWord(name, items, heading) {
+  try {
+    const parts = await Promise.all(items.map(partOf));
+    const letterPaper = /-(US|CA|MX|PH)\b/i.test(navigator.language);
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(await toWord(heading, parts, { letterPaper }));
+    link.download = fileName(name);
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 60_000);
+  } catch (error) {
+    console.error(error);
+    notify('Nothing was exported, because some of the writing could not be loaded. Check your connection and try again.');
+  }
+}
+$('export-document').addEventListener('click', () => {
+  exportToWord(title.value.trim() || 'Untitled', [{ id: current.id }], null);
 });
 
 $('idle-limit').addEventListener('change', (event) => {
@@ -535,6 +561,10 @@ function start(nextStore) {
     }
     showToday();
     drawProgress();
+  });
+  store.watchProjects((next) => {
+    projects = next;
+    showDocuments();
   });
   store.watchDocuments((next) => {
     documents = next;

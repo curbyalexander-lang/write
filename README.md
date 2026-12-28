@@ -11,6 +11,10 @@ The app is a static site on GitHub Pages. Firebase handles Google sign-in and st
 - **Words** are the words you type. Pasted text does not count. Deleting text does not lower the count, and fixing a typo does not count the word twice.
 - **Days** run from midnight to midnight in your own time zone. A day counts as met when you reach both goals. Set a goal to 0 to leave it out.
 
+## Projects and exporting
+
+Group documents into projects under **Documents**. Open a document's options to move it to another project or change its place in the list. **Export to Word** on a project puts all its documents, in the listed order, into one Word file, each starting on a new page. Documents in the trash are left out. Deleting a project keeps its documents.
+
 ## Connect Firebase
 
 The app is set up for the Firebase project `write-77311`. These are the steps to connect it, or a different project. With an empty `apiKey`, the app keeps everything in the browser you use.

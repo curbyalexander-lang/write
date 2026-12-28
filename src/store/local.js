@@ -8,7 +8,7 @@ export function createLocalStore() {
 
   const read = () => {
     const saved = JSON.parse(localStorage.getItem(KEY) ?? '{}');
-    return { days: {}, documents: {}, texts: {}, settings: {}, ...saved };
+    return { days: {}, documents: {}, projects: {}, texts: {}, settings: {}, ...saved };
   };
   const change = async (update) => {
     const data = read();
@@ -30,6 +30,9 @@ export function createLocalStore() {
     watchSettings: (callback) => watch((data) => callback(data.settings)),
     watchDocuments: (callback) =>
       watch((data) => callback(Object.entries(data.documents).map(([id, item]) => ({ id, ...item })))),
+    watchProjects: (callback) =>
+      watch((data) => callback(Object.entries(data.projects).map(([id, item]) => ({ id, ...item })))),
+    readText: async (id) => read().texts[id] ?? null,
     watchText: (id, callback) => watch((data) => callback(data.texts[id] ?? null)),
 
     addProgress: (key, { seconds, words, longestStretch, goals }) =>
@@ -46,13 +49,19 @@ export function createLocalStore() {
         Object.assign(data.settings, goals);
       }),
     saveSettings: (settings) => change((data) => Object.assign(data.settings, settings)),
-    saveDocument: (id, { title, body, words, rev }) =>
+    saveDocument: (id, { title, body, words, rev, fields }) =>
       change((data) => {
         const now = Date.now();
-        data.documents[id] = { trashed: false, createdAt: now, ...data.documents[id], title, words, updatedAt: now };
+        data.documents[id] = { trashed: false, createdAt: now, ...fields, ...data.documents[id], title, words, updatedAt: now };
         data.texts[id] = { body, rev };
       }),
-    setTrashed: (id, trashed) => change((data) => Object.assign(data.documents[id], { trashed })),
+    // changes: { [document id]: fields }
+    updateDocuments: (changes) =>
+      change((data) => {
+        for (const [id, fields] of Object.entries(changes)) Object.assign(data.documents[id], fields);
+      }),
+    saveProject: (id, project) => change((data) => { data.projects[id] = { ...data.projects[id], ...project }; }),
+    deleteProject: (id) => change((data) => { delete data.projects[id]; }),
     deleteDocument: (id) =>
       change((data) => {
         delete data.documents[id];

@@ -13,7 +13,9 @@ import {
   clearIndexedDbPersistence,
   collection,
   connectFirestoreEmulator,
+  deleteDoc,
   doc,
+  getDoc,
   increment,
   initializeFirestore,
   onSnapshot,
@@ -71,6 +73,8 @@ function createFirebaseStore(db, uid, onError) {
     watchSettings: (callback) =>
       onSnapshot(at('settings', 'main'), (snapshot) => callback(snapshot.data() ?? {}), onError),
     watchDocuments: (callback) => watchAll('documents', callback),
+    watchProjects: (callback) => watchAll('projects', callback),
+    readText: async (id) => (await getDoc(at('texts', id))).data() ?? null,
     watchText: (id, callback) => onSnapshot(at('texts', id), (snapshot) => callback(snapshot.data() ?? null), onError),
 
     // increment() lets two devices, or an offline one, add to the same day.
@@ -92,18 +96,25 @@ function createFirebaseStore(db, uid, onError) {
       return batch.commit();
     },
     saveSettings: (settings) => setDoc(at('settings', 'main'), settings, { merge: true }),
-    saveDocument: (id, { title, body, words, rev, isNew }) => {
+    saveDocument: (id, { title, body, words, rev, isNew, fields }) => {
       const now = Date.now();
       const batch = writeBatch(db);
       batch.set(
         at('documents', id),
-        { title, words, updatedAt: now, ...(isNew ? { createdAt: now, trashed: false } : {}) },
+        { title, words, updatedAt: now, ...(isNew ? { createdAt: now, trashed: false, ...fields } : {}) },
         { merge: true },
       );
       batch.set(at('texts', id), { body, rev });
       return batch.commit();
     },
-    setTrashed: (id, trashed) => setDoc(at('documents', id), { trashed }, { merge: true }),
+    // changes: { [document id]: fields }
+    updateDocuments: (changes) => {
+      const batch = writeBatch(db);
+      for (const [id, fields] of Object.entries(changes)) batch.set(at('documents', id), fields, { merge: true });
+      return batch.commit();
+    },
+    saveProject: (id, project) => setDoc(at('projects', id), project, { merge: true }),
+    deleteProject: (id) => deleteDoc(at('projects', id)),
     deleteDocument: (id) => {
       const batch = writeBatch(db);
       batch.delete(at('documents', id));

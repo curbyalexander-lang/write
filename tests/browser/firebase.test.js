@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { assertFails, assertSucceeds, initializeTestEnvironment } from '@firebase/rules-unit-testing';
 import { expect, test } from '@playwright/test';
 import { doc, getDoc, setDoc } from 'firebase/firestore';
+import { wordText } from './word.js';
 
 async function signIn(page) {
   await page.getByRole('button', { name: 'Sign in with Google' }).click();
@@ -29,6 +30,37 @@ test('signs in, saves to Firestore, and loads it all back', async ({ page }) => 
   await expect(page.locator('#word-gauge strong')).toHaveText('4');
   await expect(page.locator('#time-gauge strong')).not.toHaveText('0:00');
   await expect(page.locator('#goal-form')).toBeHidden();
+});
+
+test('keeps projects in Firestore and exports them', async ({ page }) => {
+  await page.goto('/');
+  await signIn(page);
+  await expect(page.locator('#body')).toHaveValue('kept in the cloud');
+  await page.getByRole('button', { name: 'Documents' }).click();
+  await page.getByRole('button', { name: 'New project' }).click();
+  await page.getByLabel('Name').fill('Journal');
+  await page.getByRole('button', { name: 'Save' }).click();
+  await page.getByRole('button', { name: 'Add document to Journal' }).click();
+  await page.locator('#title').fill('Monday');
+  await page.locator('#body').fill('Rain.');
+  await expect(page.locator('#save-state')).toHaveText('Saved');
+  await page.getByRole('button', { name: 'Documents' }).click();
+  await page.getByRole('button', { name: 'Options for Cloud' }).click();
+  await page.getByLabel('Project for Cloud').selectOption({ label: 'Journal' });
+  await expect(page.locator('.project .open span')).toHaveText(['Monday', 'Cloud']);
+  await page.waitForTimeout(1500);
+
+  await page.reload();
+  await expect(page.locator('#body')).toBeEnabled();
+  await page.getByRole('button', { name: 'Documents' }).click();
+  const download = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Export Journal to Word' }).click();
+  expect(await wordText(await download)).toEqual(['Journal', 'Monday', 'Rain.', 'Cloud', 'kept in the cloud']);
+
+  // Leaves the first document open for the next test.
+  await page.getByRole('button', { name: 'Options for Monday' }).click();
+  await page.getByRole('button', { name: 'Delete', exact: true }).click();
+  await page.waitForTimeout(1500);
 });
 
 test('keeps both versions when two devices edit the same document', async ({ browser }) => {
@@ -61,7 +93,7 @@ test('keeps both versions when two devices edit the same document', async ({ bro
   ]);
   await expect(second.locator('#notice')).toContainText('also edited somewhere else');
   await second.getByRole('button', { name: 'Documents' }).click();
-  await expect(second.locator('#document-list li')).toHaveCount(2);
+  await expect(second.locator('.project li')).toHaveCount(2);
 });
 
 test('the rules keep each person to their own writing', async () => {

@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import JSZip from 'jszip';
 import { currentStreak, dailySeries, dayKey, formatDuration, goalsMet, monthlySeries, shiftDay } from '../../src/lib/days.js';
 import { FocusClock } from '../../src/lib/focus-clock.js';
+import { fileName, toWord } from '../../src/lib/export.js';
+import { groupDocuments, reorder } from '../../src/lib/projects.js';
 import { TypedWordCounter, countWords } from '../../src/lib/words.js';
 
 // Types a string one key at a time; '<' is backspace.
@@ -132,4 +135,31 @@ test('days, series and durations', () => {
   assert.equal(formatDuration(59), '0 min');
   assert.equal(formatDuration(3600), '1 hr');
   assert.equal(formatDuration(5400), '1 hr 30 min');
+});
+
+test('documents are grouped by project, in order', () => {
+  const documents = [
+    { id: 'c', projectId: 'p', createdAt: 5, position: 2, updatedAt: 9 },
+    { id: 'a', projectId: 'p', createdAt: 1, position: 1, updatedAt: 1 },
+    { id: 'old', createdAt: 1, updatedAt: 1 },
+    { id: 'orphan', projectId: 'deleted', createdAt: 1, updatedAt: 2 },
+    { id: 'gone', projectId: 'p', trashed: true, updatedAt: 1 },
+  ];
+  const groups = groupDocuments(documents, [{ id: 'p', name: 'Thesis' }, { id: 'e', name: 'Essays' }]);
+  assert.deepEqual(groups.projects.map((project) => project.name), ['Essays', 'Thesis']);
+  assert.deepEqual(groups.projects[1].documents.map((item) => item.id), ['a', 'c']);
+  assert.deepEqual(groups.loose.map((item) => item.id), ['orphan', 'old']);
+  assert.deepEqual(groups.trashed.map((item) => item.id), ['gone']);
+  assert.deepEqual(reorder(groups.projects[1].documents, 'c', -1), { c: 1, a: 2 });
+  assert.equal(reorder(groups.projects[1].documents, 'a', -1), null);
+});
+
+test('Word export keeps every document and paragraph in order', async () => {
+  const file = await toWord('Book', [{ title: 'One', body: 'a & <b>\n\nc\u0001\n' }, { title: 'Two', body: 'd' }]);
+  const zip = await JSZip.loadAsync(await file.arrayBuffer());
+  const xml = await zip.file('word/document.xml').async('string');
+  const paragraphs = [...xml.matchAll(/<w:p>.*?<\/w:p>|<w:p\/>/gs)].map(([text]) => text.replace(/<[^>]+>/g, ''));
+  assert.deepEqual(paragraphs, ['Book', 'One', 'a &amp; &lt;b&gt;', '', 'c', 'Two', 'd']);
+  assert.equal(xml.match(/<w:pageBreakBefore\/>/g).length, 1);
+  assert.equal(fileName('Draft: 1/2'), 'Draft- 1-2.docx');
 });
