@@ -1,0 +1,135 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { currentStreak, dailySeries, dayKey, formatDuration, goalsMet, monthlySeries, shiftDay } from '../../src/lib/days.js';
+import { FocusClock } from '../../src/lib/focus-clock.js';
+import { TypedWordCounter, countWords } from '../../src/lib/words.js';
+
+// Types a string one key at a time; '<' is backspace.
+function type(counter, text, keys) {
+  let total = 0;
+  for (const key of keys) {
+    const next = key === '<' ? text.slice(0, -1) : text + key;
+    const kind = key === '<' ? 'deleteContentBackward' : key === '\n' ? 'insertLineBreak' : 'insertText';
+    total += counter.edit(text, next, kind);
+    text = next;
+  }
+  return { total, text };
+}
+
+test('counts words the way a writer would', () => {
+  assert.equal(countWords(''), 0);
+  assert.equal(countWords('  one  two\nthree '), 3);
+  assert.equal(countWords("don't well-known 3.14"), 3);
+  assert.equal(countWords('wait—what – no'), 3);
+  assert.equal(countWords('* * *'), 0);
+  assert.equal(countWords('été naïve 東京'), 3);
+});
+
+test('counts each word once as it is typed', () => {
+  assert.equal(type(new TypedWordCounter(), '', 'The cat sat.\nIt purred.').total, 5);
+  assert.equal(type(new TypedWordCounter(), 'already here', ' and more').total, 2);
+});
+
+test('retyping a mistyped word does not count twice', () => {
+  assert.equal(type(new TypedWordCounter(), '', 'a teh<<<the cat').total, 3);
+  assert.equal(type(new TypedWordCounter(), '', 'x<x<x<word').total, 1);
+});
+
+test('erasing a paragraph keeps the count, and rewriting it counts', () => {
+  const counter = new TypedWordCounter();
+  const first = type(counter, '', 'one two three');
+  assert.equal(counter.edit(first.text, '', 'deleteContentBackward'), 0);
+  assert.equal(first.total + type(counter, '', 'four five six').total, 5);
+});
+
+test('typing over a selection counts the new word', () => {
+  assert.equal(new TypedWordCounter().edit('one two three', 'x', 'insertText'), 1);
+});
+
+test('paste, cut and undo are not typing', () => {
+  const counter = new TypedWordCounter();
+  assert.equal(counter.edit('', 'pasted text here', 'insertFromPaste'), 0);
+  assert.equal(counter.edit('pasted text here', '', 'deleteByCut'), 0);
+  assert.equal(counter.edit('', 'pasted text here', 'historyUndo'), 0);
+});
+
+test('phone keyboards and autocorrect count words once', () => {
+  const counter = new TypedWordCounter();
+  assert.equal(counter.edit('', 'h', 'insertCompositionText'), 1);
+  assert.equal(counter.edit('h', 'hello', 'insertCompositionText'), 0);
+  assert.equal(counter.edit('teh cat', 'the cat', 'insertReplacementText'), 0);
+});
+
+const MINUTE = 60_000;
+function run(clock, from, to, onPage = true) {
+  let earned = 0;
+  for (let now = from; now <= to; now += 1000) earned += clock.tick(now, onPage);
+  return earned;
+}
+
+test('the clock waits for the first keystroke', () => {
+  const clock = new FocusClock({ idleLimit: MINUTE });
+  assert.equal(run(clock, 0, 30_000), 0);
+  assert.equal(clock.state, 'ready');
+});
+
+test('the clock pauses after the idle limit and resumes the same stretch', () => {
+  const clock = new FocusClock({ idleLimit: MINUTE });
+  clock.keystroke(0);
+  assert.equal(run(clock, 0, 5 * MINUTE), MINUTE);
+  assert.equal(clock.state, 'paused');
+  clock.keystroke(5 * MINUTE);
+  assert.equal(run(clock, 5 * MINUTE, 5 * MINUTE + 10_000), 10_000);
+  assert.equal(clock.stretch, MINUTE + 10_000);
+});
+
+test('leaving the page stops the clock and ends the stretch', () => {
+  const clock = new FocusClock({ idleLimit: MINUTE });
+  clock.keystroke(0);
+  assert.equal(run(clock, 0, 10_000), 10_000);
+  assert.equal(clock.tick(10_500, false), 500);
+  assert.equal(run(clock, 11_000, 40_000, false), 0);
+  assert.equal(run(clock, 41_000, 50_000, true), 0);
+  assert.equal(clock.state, 'away');
+  clock.keystroke(50_000);
+  assert.equal(clock.stretch, 0);
+});
+
+test('a sleeping computer earns nothing, and the limit can be off', () => {
+  const clock = new FocusClock({ idleLimit: 0 });
+  clock.keystroke(0);
+  assert.equal(run(clock, 0, 20 * MINUTE), 20 * MINUTE);
+  assert.equal(clock.tick(80 * MINUTE, true), 0);
+  assert.equal(clock.state, 'away');
+});
+
+const met = { seconds: 1800, words: 500, goalMinutes: 30, goalWords: 500 };
+
+test('goals', () => {
+  assert.equal(goalsMet(met), true);
+  assert.equal(goalsMet({ ...met, words: 499 }), false);
+  assert.equal(goalsMet({ ...met, seconds: 0, goalMinutes: 0 }), true);
+  assert.equal(goalsMet({ ...met, goalMinutes: 0, goalWords: 0 }), false);
+  assert.equal(goalsMet(undefined), false);
+});
+
+test('streaks survive until today is over', () => {
+  const days = { '2026-02-28': met, '2026-03-01': met, '2026-03-02': met };
+  assert.equal(currentStreak(days, '2026-03-02'), 3);
+  assert.equal(currentStreak(days, '2026-03-03'), 3);
+  assert.equal(currentStreak(days, '2026-03-04'), 0);
+});
+
+test('days, series and durations', () => {
+  assert.equal(dayKey(new Date(2026, 0, 5, 23, 59)), '2026-01-05');
+  assert.equal(shiftDay('2026-01-01', -1), '2025-12-31');
+  assert.deepEqual(dailySeries({ '2026-01-01': met }, '2026-01-02', 3).map((day) => day.words), [0, 500, 0]);
+  const months = monthlySeries({ '2026-01-01': met, '2026-01-31': met, '2024-01-01': met }, '2026-01-31');
+  assert.equal(months.length, 12);
+  assert.equal(months[0].key, '2025-02');
+  assert.equal(months[11].words, 1000);
+  assert.equal(months[11].daysMet, 2);
+  assert.equal(formatDuration(59), '0 min');
+  assert.equal(formatDuration(3600), '1 hr');
+  assert.equal(formatDuration(5400), '1 hr 30 min');
+});

@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content" />
+    <meta name="color-scheme" content="light dark" />
+    <title>Focused Writing</title>
+    <link rel="icon" type="image/svg+xml" href="./icon.svg" />
+    <script type="module" src="/src/main.js"></script>
+  </head>
+  <body>
+    <main id="welcome" class="welcome" hidden>
+      <h1>Focused Writing</h1>
+      <p>A quiet page that keeps track of your time and your words.</p>
+      <button id="sign-in" class="primary">Sign in with Google</button>
+      <p id="sign-in-error" class="error" role="alert"></p>
+    </main>
+
+    <div id="app" class="app" hidden>
+      <header class="bar">
+        <button id="open-documents" aria-expanded="false" aria-controls="documents">Documents</button>
+        <nav aria-label="Views">
+          <button id="show-write" aria-current="page">Write</button>
+          <button id="show-progress">Progress</button>
+        </nav>
+        <span id="save-state" class="save-state" role="status"></span>
+        <button id="full-screen">Full screen</button>
+        <button id="sign-out" hidden>Sign out</button>
+      </header>
+
+      <p id="notice" class="notice" role="status" hidden></p>
+
+      <aside id="documents" class="documents" aria-label="Documents" hidden>
+        <div class="documents-head">
+          <h2>Documents</h2>
+          <button id="close-documents">Close</button>
+        </div>
+        <button id="new-document" class="primary">New document</button>
+        <ul id="document-list"></ul>
+        <details id="trash" hidden>
+          <summary>Trash</summary>
+          <ul id="trash-list"></ul>
+        </details>
+        <button id="download">Download this document</button>
+        <label class="field">
+          Pause the clock when I stop typing for
+          <select id="idle-limit">
+            <option value="1">1 minute</option>
+            <option value="2">2 minutes</option>
+            <option value="5">5 minutes</option>
+            <option value="0">Never pause</option>
+          </select>
+        </label>
+      </aside>
+
+      <main id="write" class="write">
+        <form id="goal-form" class="goal-form" hidden>
+          <h2 id="goal-heading">Today’s goal</h2>
+          <label>Write for <input id="goal-minutes" type="number" inputmode="numeric" min="0" max="1440" step="1" required /> minutes</label>
+          <label>and type <input id="goal-words" type="number" inputmode="numeric" min="0" max="100000" step="1" required /> words</label>
+          <button class="primary">Set goal</button>
+        </form>
+
+        <div id="time-gauge" class="gauge time">
+          <div class="track" role="progressbar" aria-label="Writing time today" aria-valuemin="0" aria-valuemax="100"><i></i></div>
+          <p><strong></strong><span></span></p>
+        </div>
+
+        <div class="page">
+          <input id="title" class="title" placeholder="Untitled" aria-label="Title" maxlength="200" autocomplete="off" />
+          <textarea id="body" placeholder="Start writing. The clock starts with your first key." aria-label="Your writing" spellcheck="true" disabled></textarea>
+        </div>
+
+        <div id="word-gauge" class="gauge words">
+          <div class="track" role="progressbar" aria-label="Words typed today" aria-valuemin="0" aria-valuemax="100"><i></i></div>
+          <p><strong></strong><span></span></p>
+        </div>
+
+        <footer class="status">
+          <span id="clock-state"></span>
+          <span id="document-words"></span>
+          <button id="change-goal">Change goal</button>
+        </footer>
+      </main>
+
+      <main id="progress" class="progress" hidden>
+        <div class="progress-head">
+          <h1>Progress</h1>
+          <label>Show
+            <select id="range">
+              <option value="14">last 14 days</option>
+              <option value="30" selected>last 30 days</option>
+              <option value="90">last 90 days</option>
+              <option value="year">last 12 months</option>
+            </select>
+          </label>
+        </div>
+        <dl id="tiles" class="tiles"></dl>
+        <section>
+          <h2 id="time-chart-title"></h2>
+          <div id="time-chart" class="chart"></div>
+        </section>
+        <section>
+          <h2 id="word-chart-title"></h2>
+          <div id="word-chart" class="chart"></div>
+        </section>
+        <details class="table">
+          <summary>See the numbers</summary>
+          <div class="table-scroll"><table id="table"></table></div>
+        </details>
+      </main>
+    </div>
+    <div id="tooltip" class="tooltip" hidden></div>
+  </body>
+</html>

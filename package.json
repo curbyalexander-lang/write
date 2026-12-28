@@ -1,0 +1,26 @@
+{
+  "name": "focused-writing",
+  "version": "1.0.0",
+  "description": "A quiet page for daily writing, with time and word goals",
+  "scripts": {
+    "test": "node --test tests/unit/*.test.js",
+    "dev": "vite",
+    "build": "vite build",
+    "build:preview": "vite build --mode preview-file",
+    "test:browser": "playwright test",
+    "test:firebase": "npx firebase-tools@latest emulators:exec --project demo-write --only auth,firestore 'playwright test'"
+  },
+  "dependencies": {
+    "@fontsource-variable/instrument-sans": "^6.0.0",
+    "@fontsource-variable/literata": "^6.0.1",
+    "firebase": "^13.5.1"
+  },
+  "devDependencies": {
+    "@firebase/rules-unit-testing": "^6.0.0",
+    "@playwright/test": "^1.66.1",
+    "vite": "^8.4.6",
+    "vite-plugin-singlefile": "^2.3.4"
+  },
+  "private": true,
+  "type": "module"
+}

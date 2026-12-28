@@ -1,0 +1,39 @@
+# Focused Writing
+
+A quiet page for daily writing. It tracks the time you spend writing without leaving the page and the words you type each day, compares them with the goals you set, and shows your progress over time.
+
+The app is a static site on GitHub Pages. Firebase handles Google sign-in and stores your writing in Firestore.
+
+## How things are counted
+
+- **Time** starts with your first keystroke. It stops as soon as you switch tab, window or view, and pauses after two minutes without typing. You can change the two minutes under Documents.
+- **Longest stretch** is the most writing time in one go without leaving the page.
+- **Words** are the words you type. Pasted text does not count. Deleting text does not lower the count, and fixing a typo does not count the word twice.
+- **Days** run from midnight to midnight in your own time zone. A day counts as met when you reach both goals. Set a goal to 0 to leave it out.
+
+## Connect Firebase
+
+Until this is done, the app works but keeps everything in the browser you use.
+
+1. In the [Firebase console](https://console.firebase.google.com), create a project. You can turn Google Analytics off.
+2. On the project overview page, choose the web icon (`</>`), register an app with any nickname, and copy the `firebaseConfig` values into `src/firebase-config.js`.
+3. Open **Authentication**, get started, and turn on **Google** as a sign-in method.
+4. In the **Authentication** settings, under **Authorized domains**, add `curbyalexander-lang.github.io`.
+5. Open **Firestore Database** and create a database in production mode.
+6. In its **Rules** tab, replace everything with the contents of `firestore.rules` and publish.
+
+The config values identify the project and are safe in a public repository. The rules are what protect your writing: each person can reach only their own.
+
+Anyone with a Google account could sign in and keep their own writing in your Firebase project. To keep the project to yourself, sign in once, copy your User UID from **Authentication > Users**, and add `&& uid == 'YOUR_UID'` to the condition in the rules.
+
+## Work on the app
+
+```sh
+npm install
+npm run dev            # open the app locally
+npm test               # counting, clock and streak logic
+npm run test:browser   # the app in Chrome, stored locally
+npm run test:firebase  # sign-in, syncing and rules, in the Firebase emulators (needs Java)
+```
+
+Every push to `main` is tested and deployed by `.github/workflows/deploy.yml`.

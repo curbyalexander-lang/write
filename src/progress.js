@@ -1,0 +1,107 @@
+// The progress view: totals, charts and the table behind them.
+import { drawColumns } from './charts.js';
+import { currentStreak, dailySeries, dateOf, formatDuration, goalsMet, monthlySeries } from './lib/days.js';
+
+const $ = (id) => document.getElementById(id);
+const shortDay = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' });
+const longDay = new Intl.DateTimeFormat(undefined, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
+const shortMonth = new Intl.DateTimeFormat(undefined, { month: 'short' });
+const longMonth = new Intl.DateTimeFormat(undefined, { month: 'long', year: 'numeric' });
+const plural = (count, noun) => `${count.toLocaleString()} ${noun}${count === 1 ? '' : 's'}`;
+
+function tile(name, value, note) {
+  const wrap = document.createElement('div');
+  const term = document.createElement('dt');
+  const detail = document.createElement('dd');
+  term.textContent = name;
+  detail.textContent = value;
+  if (note) {
+    const small = document.createElement('small');
+    small.textContent = note;
+    detail.append(small);
+  }
+  wrap.append(term, detail);
+  return wrap;
+}
+
+function fillTable(headings, rows) {
+  const head = document.createElement('thead');
+  const body = document.createElement('tbody');
+  const headRow = head.insertRow();
+  for (const heading of headings) {
+    const cell = document.createElement('th');
+    cell.scope = 'col';
+    cell.textContent = heading;
+    headRow.append(cell);
+  }
+  for (const row of rows) {
+    const line = body.insertRow();
+    for (const value of row) line.insertCell().textContent = value;
+  }
+  $('table').replaceChildren(head, body);
+}
+
+export function renderProgress(days, today, range) {
+  const yearly = range === 'year';
+  const series = yearly ? monthlySeries(days, today) : dailySeries(days, today, Number(range));
+  const sum = (field) => series.reduce((total, item) => total + item[field], 0);
+  const metDays = yearly ? sum('daysMet') : series.filter(goalsMet).length;
+  const best = Math.max(...series.map((item) => item.longestStretch));
+
+  $('tiles').replaceChildren(
+    tile('Current streak', plural(currentStreak(days, today), 'day'), 'goals met in a row'),
+    tile('Goals met', plural(metDays, 'day'), yearly ? 'in 12 months' : `of the last ${range}`),
+    tile('Time writing', formatDuration(sum('seconds'))),
+    tile('Words typed', sum('words').toLocaleString()),
+    tile('Longest stretch', formatDuration(best), 'without leaving the page'),
+  );
+
+  const nameOf = (item) => (yearly ? longMonth.format(dateOf(`${item.key}-01`)) : longDay.format(dateOf(item.key)));
+  const labelOf = (item) => (yearly ? shortMonth.format(dateOf(`${item.key}-01`)) : shortDay.format(dateOf(item.key)));
+  const hasGoals = !yearly && series.some((item) => item.goalMinutes || item.goalWords);
+  const suffix = `${yearly ? 'per month' : 'per day'}${hasGoals ? ' (dashed line: your goal)' : ''}`;
+  $('time-chart-title').textContent = `Minutes written ${suffix}`;
+  $('word-chart-title').textContent = `Words typed ${suffix}`;
+
+  drawColumns(
+    $('time-chart'),
+    series.map((item) => ({
+      label: labelOf(item),
+      value: item.seconds / 60,
+      goal: item.goalMinutes,
+      detail: `${nameOf(item)}\n${formatDuration(item.seconds)}${item.goalMinutes ? ` of ${item.goalMinutes} min` : ''}`,
+    })),
+    { color: 'var(--time)', label: `Minutes written ${suffix}. The numbers are in the table below.` },
+  );
+  drawColumns(
+    $('word-chart'),
+    series.map((item) => ({
+      label: labelOf(item),
+      value: item.words,
+      goal: item.goalWords,
+      detail: `${nameOf(item)}\n${item.words.toLocaleString()}${item.goalWords ? ` of ${item.goalWords.toLocaleString()}` : ''} words`,
+    })),
+    { color: 'var(--words)', label: `Words typed ${suffix}. The numbers are in the table below.` },
+  );
+
+  const newestFirst = [...series].reverse();
+  if (yearly) {
+    fillTable(
+      ['Month', 'Time', 'Words', 'Longest stretch', 'Days goals met'],
+      newestFirst.map((item) => [nameOf(item), formatDuration(item.seconds), item.words.toLocaleString(), formatDuration(item.longestStretch), item.daysMet]),
+    );
+  } else {
+    fillTable(
+      ['Day', 'Time', 'Time goal', 'Words', 'Word goal', 'Longest stretch', 'Goals met'],
+      newestFirst.map((item) => [
+        nameOf(item),
+        formatDuration(item.seconds),
+        item.goalMinutes ? `${item.goalMinutes} min` : 'None',
+        item.words.toLocaleString(),
+        item.goalWords ? item.goalWords.toLocaleString() : 'None',
+        formatDuration(item.longestStretch),
+        goalsMet(item) ? 'Yes' : 'No',
+      ]),
+    );
+  }
+}
