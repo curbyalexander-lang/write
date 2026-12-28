@@ -13,7 +13,7 @@ The app is a static site on GitHub Pages. Firebase handles Google sign-in and st
 
 ## Connect Firebase
 
-Until this is done, the app works but keeps everything in the browser you use.
+The app is set up for the Firebase project `write-77311`. These are the steps to connect it, or a different project. With an empty `apiKey`, the app keeps everything in the browser you use.
 
 1. In the [Firebase console](https://console.firebase.google.com), create a project. You can turn Google Analytics off.
 2. On the project overview page, choose the web icon (`</>`), register an app with any nickname, and copy the `firebaseConfig` values into `src/firebase-config.js`.

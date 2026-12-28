@@ -17,6 +17,6 @@ export default defineConfig({
   webServer: {
     command: 'npx vite --host 127.0.0.1 --port 5199 --strictPort',
     url: 'http://127.0.0.1:5199',
-    env: { VITE_USE_EMULATORS: String(withFirebase) },
+    env: { VITE_USE_EMULATORS: String(withFirebase), VITE_LOCAL_ONLY: String(!withFirebase) },
   },
 });

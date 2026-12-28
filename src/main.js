@@ -581,7 +581,7 @@ const SIGN_IN_ERRORS = {
 async function begin() {
   const emulators = import.meta.env.VITE_USE_EMULATORS === 'true';
   const config = emulators ? { apiKey: 'demo', projectId: 'demo-write', authDomain: 'localhost' } : firebaseConfig;
-  if (!config.apiKey) {
+  if (!config.apiKey || import.meta.env.VITE_LOCAL_ONLY === 'true') {
     savedLabel = 'Saved in this browser only';
     start(createLocalStore());
     return;
