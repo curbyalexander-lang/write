@@ -42,7 +42,8 @@ test('keeps projects in Firestore and exports them', async ({ page }) => {
   await page.getByRole('button', { name: 'Save' }).click();
   await page.getByRole('button', { name: 'Add document to Journal' }).click();
   await page.locator('#title').fill('Monday');
-  await page.locator('#body').fill('Rain.');
+  await page.locator('#body').pressSequentially('Rain.');
+  await page.waitForTimeout(1500);
   await expect(page.locator('#save-state')).toHaveText('Saved');
   await page.getByRole('button', { name: 'Documents' }).click();
   await page.getByRole('button', { name: 'Options for Cloud' }).click();
@@ -52,6 +53,9 @@ test('keeps projects in Firestore and exports them', async ({ page }) => {
 
   await page.reload();
   await expect(page.locator('#body')).toBeEnabled();
+  await page.getByRole('button', { name: 'Progress' }).click();
+  await expect(page.locator('#project-table tr', { hasText: 'Journal' }).locator('td').nth(2)).toHaveText('1');
+  await page.getByRole('button', { name: 'Write', exact: true }).click();
   await page.getByRole('button', { name: 'Documents' }).click();
   const download = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Export Journal to Word' }).click();

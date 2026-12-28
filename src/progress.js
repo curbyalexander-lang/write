@@ -1,6 +1,7 @@
 // The progress view: totals, charts and the table behind them.
 import { drawColumns } from './charts.js';
 import { currentStreak, dailySeries, dateOf, formatDuration, goalsMet, monthlySeries } from './lib/days.js';
+import { daysOfProject, totalsByProject } from './lib/projects.js';
 
 const $ = (id) => document.getElementById(id);
 const shortDay = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' });
@@ -24,7 +25,22 @@ function tile(name, value, note) {
   return wrap;
 }
 
-function fillTable(headings, rows) {
+// Each project's row carries a bar, so the projects can be compared at a glance.
+function fillProjectTable(rows) {
+  const most = { seconds: Math.max(1, ...rows.map((row) => row.seconds)), words: Math.max(1, ...rows.map((row) => row.words)) };
+  fillTable('project-table', ['Project', 'Time', 'Words'], rows.map((row) => [row.name, formatDuration(row.seconds), row.words.toLocaleString()]));
+  [...$('project-table').tBodies[0].rows].forEach((line, index) => {
+    for (const [cell, field, color] of [[1, 'seconds', 'var(--time)'], [2, 'words', 'var(--words)']]) {
+      const bar = document.createElement('span');
+      bar.className = 'share';
+      bar.style.width = `${(rows[index][field] / most[field]) * 100}%`;
+      bar.style.background = color;
+      line.cells[cell].append(bar);
+    }
+  });
+}
+
+function fillTable(id, headings, rows) {
   const head = document.createElement('thead');
   const body = document.createElement('tbody');
   const headRow = head.insertRow();
@@ -38,23 +54,37 @@ function fillTable(headings, rows) {
     const line = body.insertRow();
     for (const value of row) line.insertCell().textContent = value;
   }
-  $('table').replaceChildren(head, body);
+  $(id).replaceChildren(head, body);
 }
 
-export function renderProgress(days, today, range) {
+// projectId: '' for all writing. Goals, streaks and stretches are about the
+// whole day, so they are left out when one project is chosen.
+export function renderProgress({ days: allDays, projects, today, range, projectId }) {
+  const days = projectId ? daysOfProject(allDays, projectId) : allDays;
   const yearly = range === 'year';
   const series = yearly ? monthlySeries(days, today) : dailySeries(days, today, Number(range));
   const sum = (field) => series.reduce((total, item) => total + item[field], 0);
-  const metDays = yearly ? sum('daysMet') : series.filter(goalsMet).length;
-  const best = Math.max(...series.map((item) => item.longestStretch));
+  const from = yearly ? `${series[0].key}-01` : series[0].key;
+  const time = tile('Time writing', formatDuration(sum('seconds')));
+  const words = tile('Words typed', sum('words').toLocaleString());
 
-  $('tiles').replaceChildren(
-    tile('Current streak', plural(currentStreak(days, today), 'day'), 'goals met in a row'),
-    tile('Goals met', plural(metDays, 'day'), yearly ? 'in 12 months' : `of the last ${range}`),
-    tile('Time writing', formatDuration(sum('seconds'))),
-    tile('Words typed', sum('words').toLocaleString()),
-    tile('Longest stretch', formatDuration(best), 'without leaving the page'),
-  );
+  if (projectId) {
+    const written = Object.entries(days).filter(([key, day]) => key >= from && key <= today && (day.words > 0 || day.seconds >= 60));
+    $('tiles').replaceChildren(time, words, tile('Days worked on', plural(written.length, 'day')));
+  } else {
+    const metDays = yearly ? sum('daysMet') : series.filter(goalsMet).length;
+    const best = Math.max(...series.map((item) => item.longestStretch));
+    $('tiles').replaceChildren(
+      tile('Current streak', plural(currentStreak(days, today), 'day'), 'goals met in a row'),
+      tile('Goals met', plural(metDays, 'day'), yearly ? 'in 12 months' : `of the last ${range}`),
+      time,
+      words,
+      tile('Longest stretch', formatDuration(best), 'without leaving the page'),
+    );
+  }
+
+  $('by-project').hidden = Boolean(projectId) || projects.length === 0;
+  if (!projectId) fillProjectTable(totalsByProject(days, projects, from, today));
 
   const nameOf = (item) => (yearly ? longMonth.format(dateOf(`${item.key}-01`)) : longDay.format(dateOf(item.key)));
   const labelOf = (item) => (yearly ? shortMonth.format(dateOf(`${item.key}-01`)) : shortDay.format(dateOf(item.key)));
@@ -85,13 +115,21 @@ export function renderProgress(days, today, range) {
   );
 
   const newestFirst = [...series].reverse();
-  if (yearly) {
+  if (projectId) {
     fillTable(
+      'table',
+      [yearly ? 'Month' : 'Day', 'Time', 'Words'],
+      newestFirst.map((item) => [nameOf(item), formatDuration(item.seconds), item.words.toLocaleString()]),
+    );
+  } else if (yearly) {
+    fillTable(
+      'table',
       ['Month', 'Time', 'Words', 'Longest stretch', 'Days goals met'],
       newestFirst.map((item) => [nameOf(item), formatDuration(item.seconds), item.words.toLocaleString(), formatDuration(item.longestStretch), item.daysMet]),
     );
   } else {
     fillTable(
+      'table',
       ['Day', 'Time', 'Time goal', 'Words', 'Word goal', 'Longest stretch', 'Goals met'],
       newestFirst.map((item) => [
         nameOf(item),

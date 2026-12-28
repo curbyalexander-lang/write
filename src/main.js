@@ -3,10 +3,10 @@ import '@fontsource-variable/literata';
 import './style.css';
 import { button, createDrawer } from './drawer.js';
 import { firebaseConfig } from './firebase-config.js';
-import { dayKey, emptyDay, goalsMet } from './lib/days.js';
+import { dayKey, emptyDay, formatDuration, goalsMet } from './lib/days.js';
 import { FocusClock } from './lib/focus-clock.js';
 import { fileName, toWord } from './lib/export.js';
-import { nameOf, reorder } from './lib/projects.js';
+import { daysOfProject, nameOf, reorder } from './lib/projects.js';
 import { TypedWordCounter, countWords } from './lib/words.js';
 import { renderProgress } from './progress.js';
 import { createLocalStore } from './store/local.js';
@@ -132,6 +132,7 @@ function flushProgress() {
       words,
       longestStretch: Math.floor(longest / 1000),
       previousLongest: saved.longestStretch ?? 0,
+      projectId: currentProject()?.id ?? null,
       // Writing without setting a goal first keeps the last one.
       goals: hasGoals || !daysLoaded ? {} : currentGoals(),
     }),
@@ -165,6 +166,34 @@ function todayWithUnsaved() {
   return day;
 }
 
+// Progress not yet stored always belongs to the open project, because it is
+// stored before another document opens or this one changes project.
+function daysWithUnsaved() {
+  const day = todayWithUnsaved();
+  const project = currentProject();
+  if (project) {
+    const part = day.projects?.[project.id] ?? {};
+    day.projects = {
+      ...day.projects,
+      [project.id]: {
+        seconds: (part.seconds ?? 0) + Math.floor(unsaved.ms / 1000),
+        words: (part.words ?? 0) + unsaved.words,
+      },
+    };
+  }
+  return { ...days, [today]: day };
+}
+
+function showProject() {
+  const project = currentProject();
+  if (!project) {
+    setText($('project-name'), '');
+    return;
+  }
+  const { seconds, words } = daysOfProject({ [today]: daysWithUnsaved()[today] }, project.id)[today];
+  setText($('project-name'), `${project.name}: ${formatDuration(seconds)}, ${words.toLocaleString()} ${words === 1 ? 'word' : 'words'} today`);
+}
+
 function setText(node, text) {
   if (node.textContent !== text) node.textContent = text;
 }
@@ -193,6 +222,7 @@ const CLOCK_WORDS = {
 };
 
 function showToday() {
+  showProject();
   const day = todayWithUnsaved();
   showGauge($('time-gauge'), day.seconds, day.goalMinutes * 60, clockTime(day.seconds), `of ${day.goalMinutes} min`);
   showGauge($('word-gauge'), day.words, day.goalWords, day.words.toLocaleString(), `of ${day.goalWords.toLocaleString()} words`);
@@ -290,6 +320,8 @@ function fillEditor(text) {
 }
 
 function openDocument(id, projectId = null) {
+  tick();
+  flushProgress();
   saveDocument();
   stopWatchingText();
   const meta = documents.find((item) => item.id === id);
@@ -367,7 +399,10 @@ const drawer = createDrawer({
     body.focus();
   },
   create: newDocument,
-  move: (item, projectId) => change(store.updateDocuments({ [item.id]: { projectId, position: Date.now() } })),
+  move(item, projectId) {
+    if (item.id === current?.id) flushProgress();
+    change(store.updateDocuments({ [item.id]: { projectId, position: Date.now() } }));
+  },
   reorder(siblings, id, by) {
     const positions = reorder(siblings, id, by);
     if (!positions) return;
@@ -377,13 +412,16 @@ const drawer = createDrawer({
   restore: (item) => change(store.updateDocuments({ [item.id]: { trashed: false } })),
   deleteForever: (item) => change(store.deleteDocument(item.id)),
   renameProject: (project) => askForProject('Rename project', project),
-  deleteProject: (project) => change(store.deleteProject(project.id)),
+  deleteProject(project) {
+    flushProgress();
+    change(store.deleteProject(project.id));
+  },
   exportProject: (project) => exportToWord(project.name, project.documents, project.name),
 });
 
 function showDocuments() {
   drawer.show({ documents, projects, currentId: current?.id });
-  setText($('project-name'), currentProject()?.name ?? '');
+  showProject();
 }
 
 function moveToTrash(item) {
@@ -482,8 +520,18 @@ $('idle-limit').addEventListener('change', (event) => {
 
 /* ---------- Views ---------- */
 
+function showProjectFilter() {
+  const filter = $('project-filter');
+  const chosen = filter.value;
+  const sorted = [...projects].sort((a, b) => a.name.localeCompare(b.name));
+  filter.replaceChildren(new Option('All writing', ''), ...sorted.map(({ id, name }) => new Option(name, id)));
+  filter.value = projects.some(({ id }) => id === chosen) ? chosen : '';
+  filter.parentElement.hidden = projects.length === 0;
+}
+
 function drawProgress() {
-  if (view === 'progress') renderProgress({ ...days, [today]: todayWithUnsaved() }, today, $('range').value);
+  if (view !== 'progress') return;
+  renderProgress({ days: daysWithUnsaved(), projects, today, range: $('range').value, projectId: $('project-filter').value });
 }
 
 function showView(next) {
@@ -507,6 +555,7 @@ $('show-write').addEventListener('click', () => {
 });
 $('show-progress').addEventListener('click', () => showView('progress'));
 $('range').addEventListener('change', drawProgress);
+$('project-filter').addEventListener('change', drawProgress);
 new ResizeObserver(drawProgress).observe($('time-chart'));
 
 $('full-screen').hidden = !document.fullscreenEnabled;
@@ -564,7 +613,9 @@ function start(nextStore) {
   });
   store.watchProjects((next) => {
     projects = next;
+    showProjectFilter();
     showDocuments();
+    drawProgress();
   });
   store.watchDocuments((next) => {
     documents = next;

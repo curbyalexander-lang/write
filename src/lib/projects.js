@@ -5,6 +5,39 @@ export const nameOf = (item) => item.title || 'Untitled';
 
 const place = (item) => item.position ?? item.createdAt ?? 0;
 
+// The part of each day's time and words that belongs to one project.
+export function daysOfProject(days, projectId) {
+  return Object.fromEntries(
+    Object.entries(days).map(([key, day]) => {
+      const { seconds = 0, words = 0 } = day.projects?.[projectId] ?? {};
+      return [key, { seconds, words, longestStretch: 0 }];
+    }),
+  );
+}
+
+// Time and words for each project from one day to another, most time first.
+// Writing outside any project, and in projects deleted since, gets its own row.
+export function totalsByProject(days, projects, from, to) {
+  const rows = new Map(projects.map(({ id, name }) => [id, { name, seconds: 0, words: 0 }]));
+  const deleted = { name: 'Deleted projects', seconds: 0, words: 0 };
+  const loose = { name: 'Not in a project', seconds: 0, words: 0 };
+  for (const [key, day] of Object.entries(days)) {
+    if (key < from || key > to) continue;
+    let { seconds = 0, words = 0 } = day;
+    for (const [id, part] of Object.entries(day.projects ?? {})) {
+      const row = rows.get(id) ?? deleted;
+      row.seconds += part.seconds ?? 0;
+      row.words += part.words ?? 0;
+      seconds -= part.seconds ?? 0;
+      words -= part.words ?? 0;
+    }
+    loose.seconds += Math.max(0, seconds);
+    loose.words += Math.max(0, words);
+  }
+  const sorted = [...rows.values()].sort((a, b) => b.seconds - a.seconds || b.words - a.words || a.name.localeCompare(b.name));
+  return [...sorted, ...[deleted, loose].filter((row) => row.seconds > 0 || row.words > 0)];
+}
+
 export function groupDocuments(documents, projects) {
   const live = documents.filter((item) => !item.trashed);
   const known = new Set(projects.map((project) => project.id));

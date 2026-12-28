@@ -155,6 +155,8 @@ dialog .actions { display: flex; justify-content: flex-end; gap: 0.5rem; }
 .progress-head { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 0.75rem; }
 .progress h1 { font: 500 2rem/1.1 var(--prose); letter-spacing: -0.02em; }
 .progress h2 { font-size: 1rem; margin-bottom: 0.5rem; }
+.filters { display: flex; flex-wrap: wrap; gap: 0.5rem 0.75rem; }
+.filters select { max-width: 14rem; }
 .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr)); gap: 1rem 1.5rem; border-block: 1px solid var(--line); padding-block: 1rem; }
 .tiles dt { color: var(--ink-soft); font-size: 0.8125rem; }
 .tiles dd { font-size: 1.5rem; font-weight: 600; line-height: 1.25; }
@@ -171,6 +173,9 @@ dialog .actions { display: flex; justify-content: flex-end; gap: 0.5rem; }
 table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
 th, td { text-align: right; padding: 0.4rem 0.75rem; border-bottom: 1px solid var(--line); white-space: nowrap; }
 th:first-child, td:first-child { text-align: left; padding-left: 0; }
+#project-table td { min-width: 8rem; }
+#project-table td:first-child { width: 40%; max-width: 16rem; overflow: hidden; text-overflow: ellipsis; }
+.share { display: block; height: 6px; margin: 0.3rem 0 0.15rem auto; border-radius: 3px 0 0 3px; }
 .tooltip { position: fixed; z-index: 3; pointer-events: none; background: var(--action); color: var(--on-action); padding: 0.45rem 0.65rem; border-radius: 6px; font-size: 0.8125rem; white-space: pre-line; }
 
 @media (max-width: 62rem) {

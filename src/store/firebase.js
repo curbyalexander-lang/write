@@ -78,12 +78,13 @@ function createFirebaseStore(db, uid, onError) {
     watchText: (id, callback) => onSnapshot(at('texts', id), (snapshot) => callback(snapshot.data() ?? null), onError),
 
     // increment() lets two devices, or an offline one, add to the same day.
-    addProgress: (key, { seconds, words, longestStretch, previousLongest, goals }) =>
+    addProgress: (key, { seconds, words, longestStretch, previousLongest, goals, projectId }) =>
       setDoc(
         at('days', key),
         {
           seconds: increment(seconds),
           words: increment(words),
+          ...(projectId ? { projects: { [projectId]: { seconds: increment(seconds), words: increment(words) } } } : {}),
           ...(longestStretch > previousLongest ? { longestStretch } : {}),
           ...goals,
         },

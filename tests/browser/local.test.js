@@ -156,7 +156,7 @@ test('projects hold documents in order and export as one file', async ({ page },
   for (const [title, text] of [['Methods', 'We measured.\n\nTwice & <carefully>.'], ['Introduction', 'It begins.']]) {
     if (!(await page.locator('#documents').isVisible())) await openDrawer();
     await page.getByRole('button', { name: 'Add document to Thesis' }).click();
-    await expect(page.locator('#project-name')).toHaveText('Thesis');
+    await expect(page.locator('#project-name')).toContainText('Thesis: ');
     await page.locator('#title').fill(title);
     await page.locator('#body').fill(text);
     await page.clock.runFor(3000);
@@ -179,6 +179,30 @@ test('projects hold documents in order and export as one file', async ({ page },
   expect(await wordText(await download)).toEqual([
     'Thesis', 'Introduction', 'It begins again.', 'Methods', 'We measured.', '', 'Twice &amp; &lt;carefully&gt;.',
   ]);
+
+  // Time and words count under the project they were written in.
+  await page.getByRole('button', { name: 'Close' }).click();
+  await page.locator('#body').pressSequentially(' two more');
+  await page.clock.runFor(70_000);
+  await expect(page.locator('#project-name')).toContainText('Thesis: 1 min, 9 words today');
+  await openDrawer();
+  await page.getByRole('button', { name: /^Loose note/ }).click();
+  await expect(page.locator('#project-name')).toHaveText('');
+  await page.locator('#body').press('End');
+  await page.locator('#body').pressSequentially(' x');
+  await page.getByRole('button', { name: 'Progress' }).click();
+  const row = (name) => page.locator('#project-table tr', { hasText: name });
+  await expect(row('Thesis')).toHaveText(/^Thesis1 min9$/);
+  await expect(row('Not in a project')).toHaveText(/2$/);
+  await page.screenshot({ path: info.outputPath('by-project.png'), fullPage: true });
+  await page.locator('#by-project').scrollIntoViewIfNeeded();
+  await page.screenshot({ path: info.outputPath('by-project-table.png') });
+  await page.locator('#project-filter').selectOption({ label: 'Thesis' });
+  await expect(page.locator('#tiles')).toContainText('Words typed9');
+  await expect(page.locator('#by-project')).toBeHidden();
+  await page.screenshot({ path: info.outputPath('one-project.png') });
+  await page.getByRole('button', { name: 'Write', exact: true }).click();
+  await openDrawer();
 
   // Moving a document in, then deleting the project, keeps every document.
   await page.getByRole('button', { name: 'Options for Loose note' }).click();

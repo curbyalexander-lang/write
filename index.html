@@ -92,14 +92,17 @@
       <main id="progress" class="progress" hidden>
         <div class="progress-head">
           <h1>Progress</h1>
-          <label>Show
-            <select id="range">
-              <option value="14">last 14 days</option>
-              <option value="30" selected>last 30 days</option>
-              <option value="90">last 90 days</option>
-              <option value="year">last 12 months</option>
-            </select>
-          </label>
+          <div class="filters">
+            <label>Show
+              <select id="range">
+                <option value="14">last 14 days</option>
+                <option value="30" selected>last 30 days</option>
+                <option value="90">last 90 days</option>
+                <option value="year">last 12 months</option>
+              </select>
+            </label>
+            <label hidden>for <select id="project-filter"></select></label>
+          </div>
         </div>
         <dl id="tiles" class="tiles"></dl>
         <section>
@@ -109,6 +112,10 @@
         <section>
           <h2 id="word-chart-title"></h2>
           <div id="word-chart" class="chart"></div>
+        </section>
+        <section id="by-project">
+          <h2>By project</h2>
+          <div class="table-scroll"><table id="project-table"></table></div>
         </section>
         <details class="table">
           <summary>See the numbers</summary>
