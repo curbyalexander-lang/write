@@ -173,6 +173,10 @@ dialog .actions { display: flex; justify-content: flex-end; gap: 0.5rem; }
 table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
 th, td { text-align: right; padding: 0.4rem 0.75rem; border-bottom: 1px solid var(--line); white-space: nowrap; }
 th:first-child, td:first-child { text-align: left; padding-left: 0; }
+main h3 { font-size: 0.9375rem; margin: 0; }
+.untracked { margin-top: 1.5rem; max-width: 40rem; }
+.untracked p { color: var(--ink-soft); }
+.untracked li { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0.5rem; padding-block: 0.5rem; border-bottom: 1px solid var(--line); }
 #project-table td { min-width: 8rem; }
 #project-table td:first-child { width: 40%; max-width: 16rem; overflow: hidden; text-overflow: ellipsis; }
 .share { display: block; height: 6px; margin: 0.3rem 0 0.15rem auto; border-radius: 3px 0 0 3px; }

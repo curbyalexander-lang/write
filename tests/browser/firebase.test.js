@@ -54,7 +54,7 @@ test('keeps projects in Firestore and exports them', async ({ page }) => {
   await page.reload();
   await expect(page.locator('#body')).toBeEnabled();
   await page.getByRole('button', { name: 'Progress' }).click();
-  await expect(page.locator('#project-table tr', { hasText: 'Journal' }).locator('td').nth(2)).toHaveText('1');
+  await expect(page.locator('#project-table tr', { hasText: 'Journal' }).locator('td').nth(2)).toHaveText('5');
   await page.getByRole('button', { name: 'Write', exact: true }).click();
   await page.getByRole('button', { name: 'Documents' }).click();
   const download = page.waitForEvent('download');

@@ -35,17 +35,24 @@ export function createLocalStore() {
     readText: async (id) => read().texts[id] ?? null,
     watchText: (id, callback) => watch((data) => callback(data.texts[id] ?? null)),
 
-    addProgress: (key, { seconds, words, longestStretch, goals, projectId }) =>
+    addProgress: (key, { seconds, words, longestStretch, goals, documentId, projectId }) =>
       change((data) => {
         const day = { ...emptyDay, ...data.days[key] };
         day.seconds += seconds;
         day.words += words;
         day.longestStretch = Math.max(day.longestStretch, longestStretch);
-        if (projectId) {
-          const part = { seconds: 0, words: 0, ...day.projects?.[projectId] };
-          day.projects = { ...day.projects, [projectId]: { seconds: part.seconds + seconds, words: part.words + words } };
-        }
+        const part = { seconds: 0, words: 0, ...day.documents?.[documentId] };
+        day.documents = {
+          ...day.documents,
+          [documentId]: { seconds: part.seconds + seconds, words: part.words + words, projectId },
+        };
         data.days[key] = { ...day, ...goals };
+      }),
+    addToProject: (key, projectId, { seconds, words }) =>
+      change((data) => {
+        const day = data.days[key];
+        const part = { seconds: 0, words: 0, ...day.projects?.[projectId] };
+        day.projects = { ...day.projects, [projectId]: { seconds: part.seconds + seconds, words: part.words + words } };
       }),
     saveGoals: (key, goals) =>
       change((data) => {

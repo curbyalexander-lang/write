@@ -213,3 +213,34 @@ test('projects hold documents in order and export as one file', async ({ page },
   await expect(page.locator('.project')).toHaveCount(0);
   await expect(page.locator('#document-list li')).toHaveCount(3);
 });
+
+test('writing done before a document joined a project counts there', async ({ page }, info) => {
+  const createdAt = START.getTime();
+  await open(page, {
+    days: { '2026-03-10': { seconds: 2097, words: 1142, longestStretch: 900, goalMinutes: 30, goalWords: 500 } },
+    projects: { n: { name: 'Novel', createdAt } },
+    documents: { d: { title: 'Chapter', words: 1142, createdAt, updatedAt: createdAt, trashed: false } },
+    texts: { d: { body: 'Text', rev: 'r' } },
+  });
+  await page.locator('#body').press('End');
+  await page.locator('#body').pressSequentially(' and more');
+  await page.clock.runFor(61_000);
+  await page.getByRole('button', { name: 'Documents' }).click();
+  await page.getByRole('button', { name: 'Options for Chapter' }).click();
+  await page.getByLabel('Project for Chapter').selectOption({ label: 'Novel' });
+  await page.getByRole('button', { name: 'Close' }).click();
+  await expect(page.locator('#project-name')).toHaveText('Novel: 1 min, 2 words today');
+
+  // Older progress names no document, so the writer places it.
+  await page.getByRole('button', { name: 'Progress' }).click();
+  await expect(page.locator('#untracked')).toContainText('Tue, Mar 10, 2026: 34 min, 1,142 words');
+  await page.locator('#untracked').scrollIntoViewIfNeeded();
+  await page.screenshot({ path: info.outputPath('untracked.png') });
+  await page.locator('#untracked select').selectOption({ label: 'Novel' });
+  await expect(page.locator('#untracked')).toBeHidden();
+  const row = page.locator('#project-table tr', { hasText: 'Novel' });
+  await expect(row).toHaveText(/^Novel35 min1,144$/);
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await expect(row).toHaveText(/^Novel1 min2$/);
+  await expect(page.locator('#untracked')).toBeVisible();
+});

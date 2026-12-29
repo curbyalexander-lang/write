@@ -1,7 +1,7 @@
 // The progress view: totals, charts and the table behind them.
 import { drawColumns } from './charts.js';
 import { currentStreak, dailySeries, dateOf, formatDuration, goalsMet, monthlySeries } from './lib/days.js';
-import { daysOfProject, totalsByProject } from './lib/projects.js';
+import { daysOfProject, sortDaysIntoProjects, totalsByProject, untrackedDays } from './lib/projects.js';
 
 const $ = (id) => document.getElementById(id);
 const shortDay = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' });
@@ -40,6 +40,27 @@ function fillProjectTable(rows) {
   });
 }
 
+function showUntracked(untracked, projects, addToProject) {
+  $('untracked').hidden = untracked.length === 0;
+  const focused = document.activeElement?.dataset.day;
+  $('untracked-list').replaceChildren(
+    ...untracked.map((day) => {
+      const row = document.createElement('li');
+      const text = `${longDay.format(dateOf(day.key))}: ${formatDuration(day.seconds)}, ${plural(day.words, 'word')}`;
+      const select = document.createElement('select');
+      select.dataset.day = day.key;
+      select.setAttribute('aria-label', `Project for ${text}`);
+      select.append(new Option('Add to project…', ''), ...projects.map(({ id, name }) => new Option(name, id)));
+      select.addEventListener('change', () => addToProject(day, projects.find(({ id }) => id === select.value)));
+      const label = document.createElement('span');
+      label.textContent = text;
+      row.append(label, select);
+      return row;
+    }),
+  );
+  if (focused) $('untracked-list').querySelector(`[data-day="${focused}"]`)?.focus();
+}
+
 function fillTable(id, headings, rows) {
   const head = document.createElement('thead');
   const body = document.createElement('tbody');
@@ -59,7 +80,8 @@ function fillTable(id, headings, rows) {
 
 // projectId: '' for all writing. Goals, streaks and stretches are about the
 // whole day, so they are left out when one project is chosen.
-export function renderProgress({ days: allDays, projects, today, range, projectId }) {
+export function renderProgress({ days: storedDays, documents, projects, today, range, projectId, addToProject }) {
+  const allDays = sortDaysIntoProjects(storedDays, documents);
   const days = projectId ? daysOfProject(allDays, projectId) : allDays;
   const yearly = range === 'year';
   const series = yearly ? monthlySeries(days, today) : dailySeries(days, today, Number(range));
@@ -84,7 +106,10 @@ export function renderProgress({ days: allDays, projects, today, range, projectI
   }
 
   $('by-project').hidden = Boolean(projectId) || projects.length === 0;
-  if (!projectId) fillProjectTable(totalsByProject(days, projects, from, today));
+  if (!projectId) {
+    fillProjectTable(totalsByProject(days, projects, from, today));
+    showUntracked(untrackedDays(storedDays), projects, addToProject);
+  }
 
   const nameOf = (item) => (yearly ? longMonth.format(dateOf(`${item.key}-01`)) : longDay.format(dateOf(item.key)));
   const labelOf = (item) => (yearly ? shortMonth.format(dateOf(`${item.key}-01`)) : shortDay.format(dateOf(item.key)));

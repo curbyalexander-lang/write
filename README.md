@@ -15,7 +15,7 @@ The app is a static site on GitHub Pages. Firebase handles Google sign-in and st
 
 Group documents into projects under **Documents**. Open a document's options to move it to another project or change its place in the list. **Export to Word** on a project puts all its documents, in the listed order, into one Word file, each starting on a new page. Documents in the trash are left out. Deleting a project keeps its documents.
 
-Time and words count toward the project of the document you are writing in. **Progress** compares your projects and can show one project on its own. Moving a document to another project does not move the time and words already recorded.
+Time and words are recorded for each document and count toward the project it is in. **Progress** compares your projects and can show one project on its own. Moving a document takes its time and words along.
 
 ## Connect Firebase
 

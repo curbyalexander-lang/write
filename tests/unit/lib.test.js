@@ -4,7 +4,7 @@ import JSZip from 'jszip';
 import { currentStreak, dailySeries, dayKey, formatDuration, goalsMet, monthlySeries, shiftDay } from '../../src/lib/days.js';
 import { FocusClock } from '../../src/lib/focus-clock.js';
 import { fileName, toWord } from '../../src/lib/export.js';
-import { daysOfProject, groupDocuments, reorder, totalsByProject } from '../../src/lib/projects.js';
+import { daysOfProject, groupDocuments, reorder, sortDaysIntoProjects, totalsByProject, untrackedDays } from '../../src/lib/projects.js';
 import { TypedWordCounter, countWords } from '../../src/lib/words.js';
 
 // Types a string one key at a time; '<' is backspace.
@@ -179,4 +179,23 @@ test('time and words are split by project', () => {
   ]);
   assert.equal(daysOfProject(days, 'a')['2026-01-01'].words, 90);
   assert.equal(daysOfProject(days, 'a')['2026-01-03'].seconds, 0);
+});
+
+test('moving a document moves its time and words', () => {
+  const days = {
+    '2026-01-01': { seconds: 2097, words: 1142 },
+    '2026-01-02': {
+      seconds: 1000,
+      words: 100,
+      projects: { a: { seconds: 100, words: 10 } },
+      documents: {
+        one: { seconds: 300, words: 30, projectId: null },
+        gone: { seconds: 200, words: 20, projectId: 'a' },
+        loose: { seconds: 400, words: 40, projectId: null },
+      },
+    },
+  };
+  const sorted = sortDaysIntoProjects(days, [{ id: 'one', projectId: 'a' }, { id: 'loose' }]);
+  assert.deepEqual(sorted['2026-01-02'].projects, { a: { seconds: 600, words: 60 } });
+  assert.deepEqual(untrackedDays(days), [{ key: '2026-01-01', seconds: 2097, words: 1142 }]);
 });

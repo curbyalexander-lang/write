@@ -5,6 +5,39 @@ export const nameOf = (item) => item.title || 'Untitled';
 
 const place = (item) => item.position ?? item.createdAt ?? 0;
 
+const none = { seconds: 0, words: 0 };
+const add = (a, b) => ({ seconds: a.seconds + (b.seconds ?? 0), words: a.words + (b.words ?? 0) });
+
+// Each day stores its time and words by document. This adds them up by the
+// project each document is in now, so moving a document moves its history.
+// day.projects also holds amounts put straight into a project.
+export function sortDaysIntoProjects(days, documents) {
+  const projectOf = new Map(documents.map((item) => [item.id, item.projectId ?? null]));
+  return Object.fromEntries(
+    Object.entries(days).map(([key, day]) => {
+      const projects = { ...day.projects };
+      for (const [id, part] of Object.entries(day.documents ?? {})) {
+        // A document deleted forever stays with the project it was last written in.
+        const projectId = projectOf.has(id) ? projectOf.get(id) : part.projectId;
+        if (projectId) projects[projectId] = add({ ...none, ...projects[projectId] }, part);
+      }
+      return [key, { ...day, projects }];
+    }),
+  );
+}
+
+// Time and words stored before documents were tracked, by day, newest first.
+// Nothing records which document they came from, so the writer has to say.
+export function untrackedDays(days) {
+  return Object.entries(days)
+    .map(([key, day]) => {
+      const known = [...Object.values(day.documents ?? {}), ...Object.values(day.projects ?? {})].reduce(add, none);
+      return { key, seconds: Math.max(0, (day.seconds ?? 0) - known.seconds), words: Math.max(0, (day.words ?? 0) - known.words) };
+    })
+    .filter(({ seconds, words }) => seconds >= 60 || words > 0)
+    .sort((a, b) => b.key.localeCompare(a.key));
+}
+
 // The part of each day's time and words that belongs to one project.
 export function daysOfProject(days, projectId) {
   return Object.fromEntries(
