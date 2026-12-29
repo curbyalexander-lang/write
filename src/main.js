@@ -7,6 +7,7 @@ import { dayKey, emptyDay, formatDuration, goalsMet } from './lib/days.js';
 import { FocusClock } from './lib/focus-clock.js';
 import { fileName, toWord } from './lib/export.js';
 import { daysOfProject, nameOf, reorder, sortDaysIntoProjects } from './lib/projects.js';
+import { Session } from './lib/session.js';
 import { TypedWordCounter, countWords } from './lib/words.js';
 import { renderProgress } from './progress.js';
 import { createLocalStore } from './store/local.js';
@@ -33,6 +34,7 @@ let projects = [];
 
 const clock = new FocusClock({ idleLimit: DEFAULTS.idleMinutes * 60_000 });
 const typed = new TypedWordCounter();
+const session = new Session(sessionStorage, 'focused-writing-session');
 // Progress earned but not yet handed to the store.
 let unsaved = { ms: 0, words: 0, longest: 0 };
 
@@ -145,6 +147,7 @@ function flushProgress() {
 }
 
 function saveEverything() {
+  session.save();
   saveDocument();
   flushProgress();
 }
@@ -228,6 +231,7 @@ function showToday() {
   showGauge($('time-gauge'), day.seconds, day.goalMinutes * 60, clockTime(day.seconds), `of ${day.goalMinutes} min`);
   showGauge($('word-gauge'), day.words, day.goalWords, day.words.toLocaleString(), `of ${day.goalWords.toLocaleString()} words`);
   const state = CLOCK_WORDS[clock.state]();
+  $('finish-session').disabled = !session.started;
   setText($('clock-state'), goalsMet(day) ? `Today’s goal met. ${state}` : state);
 }
 
@@ -262,6 +266,7 @@ $('change-goal').addEventListener('click', () => {
 function earn(ms) {
   if (ms === 0) return;
   unsaved.ms += ms;
+  session.ms += ms;
   unsaved.longest = Math.max(unsaved.longest, clock.stretch);
 }
 
@@ -279,6 +284,28 @@ function tick() {
   showToday();
 }
 
+/* ---------- Finishing a session ---------- */
+
+$('finish-session').addEventListener('click', () => {
+  tick();
+  clock.finish();
+  const { seconds, words } = session.finish();
+  saveEverything();
+  showToday();
+
+  const day = todayWithUnsaved();
+  $('session-time').textContent = clockTime(seconds);
+  $('session-words').textContent = words.toLocaleString();
+  const total = `Today so far: ${formatDuration(day.seconds)} and ${day.words.toLocaleString()} ${day.words === 1 ? 'word' : 'words'}.`;
+  $('session-today').textContent = goalsMet(day) ? `${total} You met today’s goal.` : total;
+  $('app').classList.remove('typing');
+  $('session-dialog').showModal();
+});
+$('session-progress').addEventListener('click', () => {
+  $('session-dialog').close();
+  showView('progress');
+});
+
 /* ---------- The editor ---------- */
 
 let countTimer = null;
@@ -292,7 +319,9 @@ function showDocumentWords() {
 
 body.addEventListener('input', (event) => {
   tick();
-  unsaved.words += typed.edit(previousText, body.value, event.inputType ?? '');
+  const words = typed.edit(previousText, body.value, event.inputType ?? '');
+  unsaved.words += words;
+  session.keystroke(Date.now(), words);
   previousText = body.value;
   earn(clock.keystroke(Date.now()));
   $('app').classList.add('typing');
@@ -431,9 +460,7 @@ function moveToTrash(item) {
   notify(`“${nameOf(item)}” moved to Trash.`, 'Undo', () => change(store.updateDocuments({ [item.id]: { trashed: false } })));
 }
 
-for (const dialog of document.querySelectorAll('dialog')) {
-  dialog.querySelector('.cancel').addEventListener('click', () => dialog.close());
-}
+$('project-dialog').querySelector('.cancel').addEventListener('click', () => $('project-dialog').close());
 
 let editedProject = null;
 function askForProject(heading, project) {

@@ -8,6 +8,7 @@ The app is a static site on GitHub Pages. Firebase handles Google sign-in and st
 
 - **Time** starts with your first keystroke. It stops as soon as you switch tab, window or view, and pauses after two minutes without typing. You can change the two minutes under Documents.
 - **Longest stretch** is the most writing time in one go without leaving the page.
+- **Finish session** stops the clock and shows the time and words since you began or last finished. Everything is saved whether or not you use it. After a break of more than four hours, a new session begins by itself.
 - **Words** are the words you type. Pasted text does not count. Deleting text does not lower the count, and fixing a typo does not count the word twice.
 - **Days** run from midnight to midnight in your own time zone. A day counts as met when you reach both goals. Set a goal to 0 to leave it out.
 

@@ -244,3 +244,39 @@ test('writing done before a document joined a project counts there', async ({ pa
   await expect(row).toHaveText(/^Novel1 min2$/);
   await expect(page.locator('#untracked')).toBeVisible();
 });
+
+test('finishing a session stops the clock and sums it up', async ({ page }, info) => {
+  await open(page);
+  const finish = page.getByRole('button', { name: 'Finish session' });
+  await expect(finish).toBeDisabled();
+  await page.locator('#body').pressSequentially('one two three');
+  await page.clock.runFor(65_000);
+  await page.reload();
+  await expect(page.locator('#body')).toBeEnabled();
+  await page.locator('#body').press('End');
+  await page.locator('#body').pressSequentially(' four');
+  await page.clock.runFor(10_000);
+
+  await finish.click();
+  const dialog = page.locator('#session-dialog');
+  await expect(dialog).toContainText(/Time writing1:15\s+Words typed4/);
+  await expect(dialog).toContainText('Today so far: 1 min and 4 words.');
+  await page.screenshot({ path: info.outputPath('session.png') });
+  await page.clock.runFor(60_000);
+  await dialog.getByRole('button', { name: 'Done' }).click();
+  await expect(page.locator('#time-gauge strong')).toHaveText('1:15');
+  await expect(page.locator('#clock-state')).toContainText('Clock starts when you type');
+  await expect(finish).toBeDisabled();
+  expect((await saved(page)).days['2026-03-10']).toMatchObject({ seconds: 75, words: 4 });
+
+  await page.locator('#body').press('End');
+  await page.locator('#body').pressSequentially(' five');
+  await page.setViewportSize({ width: 390, height: 780 });
+  await page.mouse.move(100, 300);
+  await page.clock.runFor(1000);
+  await page.screenshot({ path: info.outputPath('phone.png') });
+  await finish.click();
+  await expect(dialog).toContainText('Words typed1');
+  await dialog.getByRole('button', { name: 'See progress' }).click();
+  await expect(page.locator('#tiles')).toContainText('Words typed5');
+});

@@ -46,6 +46,12 @@ export class FocusClock {
     return earned;
   }
 
+  // Stops until the next keystroke. Call tick() first to collect the last moments.
+  finish() {
+    this.state = 'ready';
+    this.stretch = 0;
+  }
+
   startNewDay() {
     this.stretch = 0;
   }

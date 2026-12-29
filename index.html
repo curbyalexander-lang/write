@@ -86,6 +86,7 @@
           <span id="clock-state"></span>
           <span id="document-words"></span>
           <button id="change-goal">Change goal</button>
+          <button id="finish-session" disabled>Finish session</button>
         </footer>
       </main>
 
@@ -134,6 +135,18 @@
         <h2 id="project-dialog-title"></h2>
         <label class="field">Name <input id="project-dialog-name" required maxlength="100" autocomplete="off" /></label>
         <p class="actions"><button type="button" class="cancel">Cancel</button><button class="primary" value="save">Save</button></p>
+      </form>
+    </dialog>
+
+    <dialog id="session-dialog" aria-labelledby="session-title">
+      <form method="dialog">
+        <h2 id="session-title">Session finished</h2>
+        <dl class="tiles">
+          <div><dt>Time writing</dt><dd id="session-time"></dd></div>
+          <div><dt>Words typed</dt><dd id="session-words"></dd></div>
+        </dl>
+        <p id="session-today"></p>
+        <p class="actions"><button type="button" id="session-progress">See progress</button><button class="primary">Done</button></p>
       </form>
     </dialog>
     <div id="tooltip" class="tooltip" hidden></div>

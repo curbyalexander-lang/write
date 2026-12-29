@@ -5,6 +5,7 @@ import { currentStreak, dailySeries, dayKey, formatDuration, goalsMet, monthlySe
 import { FocusClock } from '../../src/lib/focus-clock.js';
 import { fileName, toWord } from '../../src/lib/export.js';
 import { daysOfProject, groupDocuments, reorder, sortDaysIntoProjects, totalsByProject, untrackedDays } from '../../src/lib/projects.js';
+import { Session } from '../../src/lib/session.js';
 import { TypedWordCounter, countWords } from '../../src/lib/words.js';
 
 // Types a string one key at a time; '<' is backspace.
@@ -198,4 +199,31 @@ test('moving a document moves its time and words', () => {
   const sorted = sortDaysIntoProjects(days, [{ id: 'one', projectId: 'a' }, { id: 'loose' }]);
   assert.deepEqual(sorted['2026-01-02'].projects, { a: { seconds: 600, words: 60 } });
   assert.deepEqual(untrackedDays(days), [{ key: '2026-01-01', seconds: 2097, words: 1142 }]);
+});
+
+test('a session survives a reload, and ends when finished or after a long break', () => {
+  const data = {};
+  const storage = { getItem: (key) => data[key] ?? null, setItem: (key, value) => { data[key] = value; } };
+  const session = new Session(storage, 's');
+  assert.equal(session.started, false);
+  session.keystroke(1000, 3);
+  session.ms += 65_500;
+  session.save();
+  const reloaded = new Session(storage, 's');
+  reloaded.keystroke(3_600_000, 2);
+  assert.deepEqual(reloaded.finish(), { seconds: 65, words: 5 });
+  assert.equal(new Session(storage, 's').started, false);
+  reloaded.keystroke(0, 9);
+  reloaded.keystroke(5 * 3_600_000, 1);
+  assert.equal(reloaded.words, 1);
+});
+
+test('a finished clock waits for the next keystroke', () => {
+  const clock = new FocusClock({ idleLimit: MINUTE });
+  clock.keystroke(0);
+  run(clock, 0, 10_000);
+  clock.finish();
+  assert.equal(run(clock, 11_000, 30_000), 0);
+  clock.keystroke(31_000);
+  assert.equal(run(clock, 31_000, 33_000), 2000);
 });
